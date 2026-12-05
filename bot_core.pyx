@@ -744,23 +744,7 @@ ADMIN_CHAT_ID = 1653773876
 # against the HF access dataset below.
 TOKEN = None  # populated inside run()
 
-def _runtime_secret(name):
-    """A secret supplied at runtime: env var first, then a Colab Secret
-    of the same name. Never hardcoded — this file ships in a public repo."""
-    v = os.environ.get(name)
-    if v:
-        return v.strip()
-    try:
-        from google.colab import userdata
-        v = userdata.get(name)
-        if v:
-            return str(v).strip()
-    except Exception:
-        pass
-    return ""
-
-
-HF_TOKEN = _runtime_secret("HF_TOKEN")  # <-- write token for HF_DATASET_REPO; set it in Colab Secrets (Notebook access ON) or as an env var          # <-- fill in
+HF_TOKEN = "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"          # <-- fill in
 HF_DATASET_REPO = "thantzinmin/voiceclone-access"           # <-- private dataset repo id
 HF_DATASET_FILE = "access.json"
 _ACCESS_CACHE_TTL = 300  # seconds; how often to re-pull the dataset
