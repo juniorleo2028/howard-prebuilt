@@ -1,0 +1,55 @@
+name: build-qwen-tts-cuda
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/build-cuda.yml
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Install CUDA toolkit
+        uses: Jimver/cuda-toolkit@v0.2.21
+        with:
+          cuda: '12.4.1'
+          method: 'network'
+          sub-packages: '["nvcc", "cudart-dev"]'
+      - name: Checkout this repo
+        uses: actions/checkout@v4
+        with:
+          path: prebuilt
+      - name: Clone qwentts.cpp
+        run: |
+          git clone https://github.com/ServeurpersoCom/qwentts.cpp.git
+          cd qwentts.cpp
+          git checkout 2edb35f87b709a070b2d5379f77e5c52a1daa585
+          git submodule update --init --recursive
+      - name: Apply patch
+        run: |
+          cd qwentts.cpp
+          git apply ../prebuilt/icl-nonstreaming.patch
+      - name: Configure
+        run: |
+          cd qwentts.cpp
+          cmake -B build -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES="75;80;89" -DCMAKE_BUILD_TYPE=Release
+      - name: Build qwen-tts only
+        run: |
+          cd qwentts.cpp
+          cmake --build build --target qwen-tts -j 4
+          ls -la build/qwen-tts
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: qwen-tts-cuda
+          path: qwentts.cpp/build/qwen-tts
+      - name: Commit binary into repo
+        run: |
+          cd prebuilt
+          cp ../qwentts.cpp/build/qwen-tts qwen-tts-cuda
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add qwen-tts-cuda
+          git commit -m "Add qwen-tts-cuda binary (Actions build)" || echo "nothing to commit"
+          git push || echo "PUSH_FAILED"
