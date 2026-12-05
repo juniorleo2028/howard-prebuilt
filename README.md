@@ -12,9 +12,8 @@ from here, so a run is token + Run only.
 | `bot_core.abi3.so` | The bot engine (Cython, abi3). Put it in Colab `/content` as `bot_core.abi3.so`, replacing the old file. See `cell2_github.py`. |
 | `bot_core.pyx` | The engine source (for reference / rebuilding). |
 | `qwen-tts-cpu` | Prebuilt qwen-tts binary, portable CPU build (GGML_NATIVE=OFF). CPU-only sessions download it instead of compiling. |
-| `qwen-tts-cuda` | Prebuilt qwen-tts binary, CUDA build (T4). GPU sessions download it instead of compiling. Built once on a Colab T4 — see `save_prebuilt_cell.py`. |
+| `qwen-tts-cuda` | Prebuilt qwen-tts binary, CUDA build (T4). GPU sessions download it instead of compiling. It appears here after the first GPU build: the bot saves it automatically when the notebook has a `GITHUB_TOKEN` Colab Secret (admin only, one time). |
 | `cell2_github.py` | Colab cell that downloads the .so from this repo. |
-| `save_prebuilt_cell.py` | One-time steps to build + save the CUDA binary to this repo. |
 
 ## How a session works
 
