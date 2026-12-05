@@ -1,0 +1,116 @@
+diff --git a/src/prompt-builder.h b/src/prompt-builder.h
+index b5380fc..b4a3240 100644
+--- a/src/prompt-builder.h
++++ b/src/prompt-builder.h
+@@ -1,4 +1,5 @@
+ #pragma once
++#include <cstdlib>
+ // prompt-builder.h: assemble the talker prefix input embedding from
+ // a tokenized text plus a language tag, mirroring the upstream
+ // generate() function of Qwen3-TTS.
+@@ -568,7 +569,9 @@ static bool prompt_builder_build(PipelineTTS *         pt,
+     // the leftover text rows.
+     const int text_lens_icl  = icl ? (N_ref_text + N_text + 1) : 0;
+     const int codec_lens_icl = icl ? (1 + ref_codes_T) : 0;
+-    const int icl_T          = icl ? (text_lens_icl > codec_lens_icl ? codec_lens_icl : codec_lens_icl) : 0;
++    const char * icl_mode = std::getenv("QWENTTS_ICL_NONSTREAMING");
++    const bool text_first = icl && icl_mode && std::strcmp(icl_mode, "1") == 0;
++    const int icl_T = codec_lens_icl + (text_first ? text_lens_icl : 0);
+ 
+     // Allocate the full output buffer.
+     // Standard layout    : N_instruct + 3 (role) + (n_pad_pre + 1) + N_text + 1 (eos) + 1 (final)
+@@ -703,44 +706,61 @@ static bool prompt_builder_build(PipelineTTS *         pt,
+         std::memcpy(text_stream.data() + (size_t) (text_lens_icl - 1) * (size_t) hidden, tts_eos_emb.data(),
+                     (size_t) hidden * sizeof(float));
+ 
+-        // Align the two streams to T_icl. text_lens > codec: truncate
+-        // text and stash the leftover into trailing_text_hidden. text_lens
+-        // <= codec: pad text with tts_pad up to codec, trailing reduces
+-        // to tts_pad.
+-        std::vector<float> aligned_text((size_t) T_icl * (size_t) hidden, 0.0f);
+-        if (text_lens_icl >= T_icl) {
+-            // truncate text to T_icl rows, leftover goes into trailing
+-            std::memcpy(aligned_text.data(), text_stream.data(), (size_t) T_icl * (size_t) hidden * sizeof(float));
+-            const int trailing_n = text_lens_icl - T_icl;
+-            out->T_trailing      = trailing_n > 0 ? trailing_n : 1;
+-            out->trailing_text_hidden.assign((size_t) out->T_trailing * (size_t) hidden, 0.0f);
+-            if (trailing_n > 0) {
+-                std::memcpy(out->trailing_text_hidden.data(), text_stream.data() + (size_t) T_icl * (size_t) hidden,
+-                            (size_t) trailing_n * (size_t) hidden * sizeof(float));
+-            } else {
+-                std::memcpy(out->trailing_text_hidden.data(), tts_pad_emb.data(), (size_t) hidden * sizeof(float));
++        if (text_first) {
++            // Qwen3-TTS non_streaming_mode=True: all text with codec padding,
++            // followed by codec BOS and the reference frames with text padding.
++            for (int i = 0; i < text_lens_icl; ++i) {
++                float * dst = row_ptr(row++);
++                std::memcpy(dst, text_stream.data() + (size_t) i * hidden, hidden * sizeof(float));
++                vec_add(dst, codec_pad_emb.data(), hidden);
+             }
+-        } else {
+-            // pad text with tts_pad up to T_icl, trailing = single tts_pad row
+-            std::memcpy(aligned_text.data(), text_stream.data(),
+-                        (size_t) text_lens_icl * (size_t) hidden * sizeof(float));
+-            for (int i = text_lens_icl; i < T_icl; i++) {
+-                std::memcpy(aligned_text.data() + (size_t) i * (size_t) hidden, tts_pad_emb.data(),
+-                            (size_t) hidden * sizeof(float));
++            for (int i = 0; i < codec_lens_icl; ++i) {
++                float * dst = row_ptr(row++);
++                std::memcpy(dst, codec_stream.data() + (size_t) i * hidden, hidden * sizeof(float));
++                vec_add(dst, tts_pad_emb.data(), hidden);
+             }
+             out->T_trailing = 1;
+-            out->trailing_text_hidden.assign((size_t) hidden, 0.0f);
+-            std::memcpy(out->trailing_text_hidden.data(), tts_pad_emb.data(), (size_t) hidden * sizeof(float));
+-        }
++            out->trailing_text_hidden = tts_pad_emb;
++        } else {
++            // Align the two streams to T_icl. text_lens > codec: truncate
++            // text and stash the leftover into trailing_text_hidden. text_lens
++            // <= codec: pad text with tts_pad up to codec, trailing reduces
++            // to tts_pad.
++            std::vector<float> aligned_text((size_t) T_icl * (size_t) hidden, 0.0f);
++            if (text_lens_icl >= T_icl) {
++                // truncate text to T_icl rows, leftover goes into trailing
++                std::memcpy(aligned_text.data(), text_stream.data(), (size_t) T_icl * (size_t) hidden * sizeof(float));
++                const int trailing_n = text_lens_icl - T_icl;
++                out->T_trailing      = trailing_n > 0 ? trailing_n : 1;
++                out->trailing_text_hidden.assign((size_t) out->T_trailing * (size_t) hidden, 0.0f);
++                if (trailing_n > 0) {
++                    std::memcpy(out->trailing_text_hidden.data(), text_stream.data() + (size_t) T_icl * (size_t) hidden,
++                                (size_t) trailing_n * (size_t) hidden * sizeof(float));
++                } else {
++                    std::memcpy(out->trailing_text_hidden.data(), tts_pad_emb.data(), (size_t) hidden * sizeof(float));
++                }
++            } else {
++                // pad text with tts_pad up to T_icl, trailing = single tts_pad row
++                std::memcpy(aligned_text.data(), text_stream.data(),
++                            (size_t) text_lens_icl * (size_t) hidden * sizeof(float));
++                for (int i = text_lens_icl; i < T_icl; i++) {
++                    std::memcpy(aligned_text.data() + (size_t) i * (size_t) hidden, tts_pad_emb.data(),
++                                (size_t) hidden * sizeof(float));
++                }
++                out->T_trailing = 1;
++                out->trailing_text_hidden.assign((size_t) hidden, 0.0f);
++                std::memcpy(out->trailing_text_hidden.data(), tts_pad_emb.data(), (size_t) hidden * sizeof(float));
++            }
+ 
+-        // Sum aligned_text + codec_stream into the input embed at the
+-        // current row offset.
+-        for (int i = 0; i < T_icl; i++) {
+-            float * r = row_ptr(row + i);
+-            std::memcpy(r, aligned_text.data() + (size_t) i * (size_t) hidden, (size_t) hidden * sizeof(float));
+-            vec_add(r, codec_stream.data() + (size_t) i * (size_t) hidden, hidden);
++            // Sum aligned_text + codec_stream into the input embed at the
++            // current row offset.
++            for (int i = 0; i < T_icl; i++) {
++                float * r = row_ptr(row + i);
++                std::memcpy(r, aligned_text.data() + (size_t) i * (size_t) hidden, (size_t) hidden * sizeof(float));
++                vec_add(r, codec_stream.data() + (size_t) i * (size_t) hidden, hidden);
++            }
++            row += T_icl;
+         }
+-        row += T_icl;
+     }
+ 
+     if (row != T_ctx) {
