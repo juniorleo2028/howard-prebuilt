@@ -1,0 +1,18 @@
+name: release-colab-cuda
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Download Colab CUDA binary
+        run: |
+          curl -sL "https://drive.usercontent.google.com/download?id=1Hi8FNCKo7s9_VPLng852Nb5kE9SQgmJc&export=download&authuser=0&confirm=t" -o qwen-tts-cuda
+          ls -l qwen-tts-cuda
+          test "$(stat -c%s qwen-tts-cuda)" = "174198664"
+      - name: Create release v1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create v1 --title "qwen-tts-cuda (Colab build)" --notes "CUDA qwen-tts binary built on Colab (CPU runtime, CUDA 12.9, archs 75;80;89, static ggml)." qwen-tts-cuda
