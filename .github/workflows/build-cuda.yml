@@ -15,7 +15,9 @@ jobs:
         with:
           cuda: '12.4.1'
           method: 'network'
-          sub-packages: '["nvcc", "cudart-dev", "cublas-dev"]'
+          sub-packages: '["nvcc", "cudart-dev"]'
+      - name: Install cuBLAS dev
+        run: sudo apt-get install -y libcublas-dev-12-4
       - name: Checkout this repo
         uses: actions/checkout@v4
         with:
