@@ -15,7 +15,7 @@ jobs:
         with:
           cuda: '12.4.1'
           method: 'network'
-          sub-packages: '["nvcc", "cudart-dev"]'
+          sub-packages: '["nvcc", "cudart-dev", "cublas-dev"]'
       - name: Checkout this repo
         uses: actions/checkout@v4
         with:
