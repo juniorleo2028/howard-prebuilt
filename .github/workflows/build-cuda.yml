@@ -33,7 +33,7 @@ jobs:
       - name: Configure
         run: |
           cd qwentts.cpp
-          cmake -B build -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES="75;80;89" -DCMAKE_BUILD_TYPE=Release
+          cmake -B build -DGGML_CUDA=ON -DBUILD_SHARED_LIBS=OFF -DCMAKE_CUDA_ARCHITECTURES="75;80;89" -DCMAKE_BUILD_TYPE=Release
       - name: Build qwen-tts only
         run: |
           cd qwentts.cpp
